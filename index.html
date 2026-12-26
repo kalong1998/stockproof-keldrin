@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StockProof — Is this tokenized stock real?</title>
+<style>body{font-family:system-ui;background:#0b0f14;color:#e6edf3;margin:0;padding:24px;max-width:760px;margin:auto}h1{font-size:32px}.card{background:#131a22;border:1px solid #26313d;border-radius:16px;padding:18px;margin:14px 0}input,button{font-size:18px;padding:12px;border-radius:10px}input{width:55%;background:#0b0f14;color:#fff;border:1px solid #334}button{background:#2f81f7;color:#fff;border:0;cursor:pointer}.pass{color:#3fb950}.review{color:#d29922}.fail{color:#f85149}small{color:#8b949e}li{margin:8px 0}</style></head>
+<body><h1>🛡️ StockProof</h1><p>Before an agent (or human) touches a tokenized stock on Base, check its proof. Powered by <a href="https://usekeldrin.co" style="color:#58a6ff">keldrin</a> verified data. Not investment advice.</p>
+<div class="card"><input id="sym" value="NVDAc" placeholder="Ticker e.g. NVDAc, AAPLc, TSLAc"> <button onclick="check()">Check proof</button>
+<p><small>Try: NVDAc · AAPLc · TSLAc · MSFTc · SPYc</small></p><div id="out"></div></div>
+<div class="card"><b>Agent gate:</b> <span id="gate">—</span><br><small>Rule: agent may proceed only if no check fails; review_required = pause & explain. Every value carries evidence + observed time.</small></div>
+<script>
+const CLIENT='stockproof-blakutakk';
+async function check(){const s=document.getElementById('sym').value.trim()||'NVDAc';const o=document.getElementById('out');o.innerHTML='Checking…';
+try{const r=await fetch('https://usekeldrin.co/v1/assets/'+encodeURIComponent(s)+'/check',{headers:{'x-keldrin-client':CLIENT}});const j=await r.json();const d=j.data||j;
+const icon=x=>x==='pass'?'✅':x==='fail'?'❌':x==='review'?'⚠️':'ℹ️';
+o.innerHTML='<h2>'+d.symbol+' — <span class="'+(d.counts.fail?'fail':d.counts.review?'review':'pass')+'">'+d.status+'</span></h2><p>'+d.counts.pass+' pass · '+d.counts.review+' review · '+d.counts.fail+' fail</p><ul>'+d.checks.map(c=>'<li>'+icon(c.result)+' <b>'+c.id+'</b>: '+c.detail+' <small>('+c.observed_at+')</small></li>').join('')+'</ul><small>Contract: '+d.token+'</small>';
+document.getElementById('gate').textContent=d.counts.fail?'⛔ BLOCK — a check failed':d.counts.review?'⚠️ PAUSE — explain review items first':'✅ PROCEED — all checks passed';
+}catch(e){o.innerHTML='Error: '+e.message}}
+check();
+</script></body></html>
