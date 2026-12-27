@@ -1,17 +1,59 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StockProof — Is this tokenized stock real?</title>
-<style>body{font-family:system-ui;background:#0b0f14;color:#e6edf3;margin:0;padding:24px;max-width:760px;margin:auto}h1{font-size:32px}.card{background:#131a22;border:1px solid #26313d;border-radius:16px;padding:18px;margin:14px 0}input,button{font-size:18px;padding:12px;border-radius:10px}input{width:55%;background:#0b0f14;color:#fff;border:1px solid #334}button{background:#2f81f7;color:#fff;border:0;cursor:pointer}.pass{color:#3fb950}.review{color:#d29922}.fail{color:#f85149}small{color:#8b949e}li{margin:8px 0}</style></head>
+<style>body{font-family:system-ui;background:#0b0f14;color:#e6edf3;margin:0;padding:24px;max-width:760px;margin:auto}h1{font-size:32px}.card{background:#131a22;border:1px solid #26313d;border-radius:16px;padding:18px;margin:14px 0}input,button{font-size:18px;padding:12px;border-radius:10px}input{width:55%;background:#0b0f14;color:#fff;border:1px solid #334}button{background:#2f81f7;color:#fff;border:0;cursor:pointer}.pass{color:#3fb950}.review{color:#d29922}.fail{color:#f85149}small{color:#8b949e}li{margin:8px 0}.sample{background:#2d2105;border:1px solid #d29922;color:#f0c674;border-radius:10px;padding:10px 12px;margin:12px 0}</style></head>
 <body><h1>🛡️ StockProof</h1><p>Before an agent (or human) touches a tokenized stock on Base, check its proof. Powered by <a href="https://usekeldrin.co" style="color:#58a6ff">keldrin</a> verified data. Not investment advice.</p>
 <div class="card"><input id="sym" value="NVDAc" placeholder="Ticker e.g. NVDAc, AAPLc, TSLAc"> <button onclick="check()">Check proof</button>
 <p><small>Try: NVDAc · AAPLc · TSLAc · MSFTc · SPYc</small></p><div id="out"></div></div>
-<div class="card"><b>Agent gate:</b> <span id="gate">—</span><br><small>Rule: agent may proceed only if no check fails; review_required = pause & explain. Every value carries evidence + observed time.</small></div>
+<div class="card"><b>Agent gate:</b> <span id="gate">—</span><br><small>Rule: agent may proceed only if no check fails; review_required = pause &amp; explain. Every value carries evidence + observed time.</small></div>
 <script>
 const CLIENT='stockproof-blakutakk';
-async function check(){const s=document.getElementById('sym').value.trim()||'NVDAc';const o=document.getElementById('out');o.innerHTML='Checking…';
-try{const r=await fetch('https://usekeldrin.co/v1/assets/'+encodeURIComponent(s)+'/check',{headers:{'x-keldrin-client':CLIENT}});const j=await r.json();const d=j.data||j;
-const icon=x=>x==='pass'?'✅':x==='fail'?'❌':x==='review'?'⚠️':'ℹ️';
-o.innerHTML='<h2>'+d.symbol+' — <span class="'+(d.counts.fail?'fail':d.counts.review?'review':'pass')+'">'+d.status+'</span></h2><p>'+d.counts.pass+' pass · '+d.counts.review+' review · '+d.counts.fail+' fail</p><ul>'+d.checks.map(c=>'<li>'+icon(c.result)+' <b>'+c.id+'</b>: '+c.detail+' <small>('+c.observed_at+')</small></li>').join('')+'</ul><small>Contract: '+d.token+'</small>';
-document.getElementById('gate').textContent=d.counts.fail?'⛔ BLOCK — a check failed':d.counts.review?'⚠️ PAUSE — explain review items first':'✅ PROCEED — all checks passed';
-}catch(e){o.innerHTML='Error: '+e.message}}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Illustrative fallback, shaped exactly like a real keldrin /check response
+// (NVDAc, observed 2026-12-27). Shown ONLY when the live browser fetch fails
+// (e.g. CORS from GitHub Pages) so the demo never dead-ends on a bare error.
+// It is labelled sample data and the agent gate stays on PAUSE for it.
+function sampleData(symbol){
+  const t='2026-12-27T03:24:38Z';
+  return {symbol:symbol||'NVDAc',status:'review_required',
+    token:'0xb20000000000000000000078ee7ce2fE4908108C',
+    counts:{pass:7,review:1,fail:0},
+    checks:[
+      {id:'identity',result:'pass',detail:'Contract, symbol, decimals and multiplier match Coinbase\u2019s registry and the chain',observed_at:t},
+      {id:'issuance',result:'pass',detail:'Tokens exist onchain (totalSupply > 0)',observed_at:t},
+      {id:'nav_feed',result:'pass',detail:'An official Chainlink NAV feed exists and passed keldrin\u2019s independent check',observed_at:t},
+      {id:'nav_freshness',result:'pass',detail:'The regular session is closed and the NAV is within its regular-session rhythm',observed_at:t},
+      {id:'market_session',result:'review',detail:'The US exchange regular session for the underlying stock is closed (weekend). DEXs may still trade; the NAV may be held',observed_at:t},
+      {id:'dex_price',result:'pass',detail:'A live DEX price was read from an independently verified pool',observed_at:t},
+      {id:'nav_dex_gap',result:'pass',detail:'DEX price is within tolerance of NAV',observed_at:t},
+      {id:'corporate_actions',result:'pass',detail:'No pending corporate action affecting the multiplier',observed_at:t}
+    ]};
+}
+
+function render(d,isSample,reason){
+  const o=document.getElementById('out');
+  const icon=x=>x==='pass'?'✅':x==='fail'?'❌':x==='review'?'⚠️':'ℹ️';
+  const banner=isSample?'<div class="sample">⚠️ <b>Sample data</b> — the live keldrin API could not be reached from this browser'+(reason?' ('+esc(reason)+')':'')+', so this is an illustrative NVDAc-shaped example, <b>not a live verdict</b> for the ticker entered. The live check is attempted first on every run.</div>':'';
+  o.innerHTML=banner+'<h2>'+esc(d.symbol)+' — <span class="'+(d.counts.fail?'fail':d.counts.review?'review':'pass')+'">'+esc(d.status)+'</span></h2><p>'+d.counts.pass+' pass · '+d.counts.review+' review · '+d.counts.fail+' fail</p><ul>'+d.checks.map(c=>'<li>'+icon(c.result)+' <b>'+esc(c.id)+'</b>: '+esc(c.detail)+' <small>('+esc(c.observed_at)+')</small></li>').join('')+'</ul><small>Contract: '+esc(d.token)+'</small>';
+  document.getElementById('gate').textContent=isSample
+    ?'⚠️ PAUSE — sample data only, re-check live before acting'
+    :d.counts.fail?'⛔ BLOCK — a check failed'
+    :d.counts.review?'⚠️ PAUSE — explain review items first'
+    :'✅ PROCEED — all checks passed';
+}
+
+async function check(){
+  const s=document.getElementById('sym').value.trim()||'NVDAc';
+  const o=document.getElementById('out');o.innerHTML='Checking…';
+  try{
+    const r=await fetch('https://usekeldrin.co/v1/assets/'+encodeURIComponent(s)+'/check',{headers:{'x-keldrin-client':CLIENT}});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();const d=j.data||j;
+    if(!d||!d.counts||!Array.isArray(d.checks))throw new Error('unexpected API response');
+    render(d,false);
+  }catch(e){
+    render(sampleData(s),true,e&&e.message?e.message:'network/CORS');
+  }
+}
 check();
 </script></body></html>
